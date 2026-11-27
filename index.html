@@ -766,7 +766,11 @@
 
   <!-- PDF.JS & FULL APPLICATION SCRIPT -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-  <script>
+
+  <script>window.addEventListener('error', function (e) {
+  alert('Error: ' + e.message + ' | Line: ' + e.lineno);
+});
+
     pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
     let pdfDoc = null, pageNum = 1, pageRendering = false, pageNumPending = null, scale = 1.3;
