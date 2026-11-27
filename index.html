@@ -894,7 +894,7 @@
 
           try {
       // Fetch active Supabase session directly
-      const { data: { session } } = await supabase.auth.getSession();
+      const { data: { session } } = await supabaseClient.auth.getSession();
 
       if (!session?.user) {
         return alert('Please sign in to your account to continue.');
@@ -917,7 +917,7 @@
       const data = await res.json();
 
       if (data.success || data.redirectUrl) {
-        alert(`Payment prompt sent to ${phone} for $${amount}. Enter your PIN to complete verification.`);
+        alert(`Payment prompt sent to ${phone} for ${amount}. Enter your PIN to complete verification.`);
         document.getElementById('subscription-modal').style.display = 'none';
       } else {
         alert(data.error || 'Could not initiate payment.');
@@ -1019,7 +1019,7 @@
           <div style="background:#fff; border:1px solid var(--gray-200); border-radius:12px; padding:20px;">
             <h3 style="margin:0 0 10px 0; font-size:1.1rem;">${s.title}</h3>
             <p style="font-size:0.9rem; color:var(--gray-600); margin-bottom:15px;">🕒 ${startTime.toLocaleString()}</p>
-            ${isFull ? '<button disabled class="btn btn-secondary" style="width:100%;">Fully Booked</button>' : `<button onclick="initiateSlotPurchase('${s.id}', '${s.title}', ${s.price})" class="btn btn-primary" style="width:100\%;">Book & Pay ($${s.price})</button>`}
+            ${isFull ? '<button disabled class="btn btn-secondary" style="width:100%;">Fully Booked</button>' : `<button onclick="initiateSlotPurchase('${s.id}', '${s.title}', ${s.price})" class="btn btn-primary" style="width:100%;">Book & Pay ($${s.price})</button>`}
           </div>
         `;
       }).join('');
