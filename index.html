@@ -917,6 +917,10 @@
           method: 'ecocash'
         })
       });
+   if (!res.ok) {
+     const text = await res.text();
+     throw new Error(`Server error (${res.status}): ${text.slice(0, 120)}`);
+   }
 
       const data = await res.json();
 
@@ -928,7 +932,7 @@
       }
     } catch (err) {
       console.error(err);
-      alert('Network connection error.');
+      alert(err.message || 'Network connection error.');
     }
 }
 
