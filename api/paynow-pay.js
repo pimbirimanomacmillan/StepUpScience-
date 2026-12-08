@@ -80,7 +80,7 @@ export default async function handler(req, res) {
         student_email: email,
         phone: cleanPhone || null,
         plan_code: planCode,
-        tier: level,
+        tier: subjects.length > 1 ? 'Tier 2' : 'Tier 1',
         amount: expectedPrice,
         status: 'pending',
         paynow_ref: uniqueRef,
