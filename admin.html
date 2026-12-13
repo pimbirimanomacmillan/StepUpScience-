@@ -626,14 +626,16 @@
      TAB 3: TUTORING SESSION BOOKINGS
      ========================================================================== -->
 <div id="tab-bookings" class="tab-panel">
-
-  <!-- CARD 1: 1-on-1 Availability Toggle & Student 1-on-1 Requests -->
+  <!-- CARD 1: 1-on-1 Availability Toggle, Time Window & Student 1-on-1 Requests -->
   <div class="card" style="margin-bottom: 2rem;">
     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:10px;">
       <div class="card-title" style="margin-bottom:0;">
         <i class="fa-solid fa-user-graduate"></i> 1-on-1 Private Tutoring ($8/hr O-Level &bull; $10/hr A-Level)
       </div>
-      <div style="display:flex; align-items:center; gap:10px;">
+      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+        <span id="oooCountBadge" style="font-size:0.8rem; font-weight:700; padding:4px 10px; border-radius:999px; background:#e0e7ff; color:#1e3a8a;">
+          0 / 15 sessions
+        </span>
         <span id="oooStatusBadge" style="font-size:0.8rem; font-weight:700; padding:4px 10px; border-radius:999px; background:#dcfce7; color:#166534;">
           OPEN FOR STUDENTS
         </span>
@@ -642,9 +644,25 @@
         </button>
       </div>
     </div>
-    <p style="font-size: 0.85rem; color: var(--gray-600); margin-bottom: 1.25rem;">
-      Students submit their preferred date, time, level, and tutoring topic when 1-on-1 bookings are open. Paste their meeting link and confirm below.
+
+    <p style="font-size: 0.85rem; color: var(--gray-600); margin-bottom: 1rem;">
+      1-on-1 bookings automatically close once they reach <strong>15 sessions</strong>. You can reopen them manually at any time and set which hours students are allowed to book.
     </p>
+
+    <!-- Booking Time Window Controls -->
+    <div style="display:flex; flex-wrap:wrap; gap:12px; align-items:flex-end; background:#f8fafc; border:1px solid #e2e8f0; padding:12px; border-radius:10px; margin-bottom:1.25rem;">
+      <div>
+        <label for="oooStartTime" style="display:block; font-weight:bold; font-size:0.8rem; margin-bottom:4px;">Allowed From</label>
+        <input type="time" id="oooStartTime" value="08:00" style="padding:7px 10px; border:1px solid #cbd5e1; border-radius:6px;" />
+      </div>
+      <div>
+        <label for="oooEndTime" style="display:block; font-weight:bold; font-size:0.8rem; margin-bottom:4px;">Allowed Until</label>
+        <input type="time" id="oooEndTime" value="22:00" style="padding:7px 10px; border:1px solid #cbd5e1; border-radius:6px;" />
+      </div>
+      <button type="button" onclick="saveOneOnOneScheduleWindow()" class="btn btn-secondary">
+        Save Time Window
+      </button>
+    </div>
 
     <div class="table-container">
       <table>
@@ -664,6 +682,7 @@
       </table>
     </div>
   </div>
+
 
   <!-- CARD 2: Group Tutoring Creation & Schedule Management -->
   <div class="card" style="margin-bottom: 2rem;">
@@ -976,29 +995,55 @@
       alert(`Module uploaded and published successfully: ${title}`);
     }
 
+        let currentOneOnOneOpen = true;
+    let currentOneOnOneCount = 0;
+    const ONE_ON_ONE_LIMIT = 15;
+
     async function loadOneOnOneSettingsAndRequests() {
-      const { data: settings } = await supabaseClient
-        .from('booking_settings')
-        .select('one_on_one_open')
-        .eq('id', 1)
-        .maybeSingle();
+      const [{ data: settings }, { data: requests, error }] = await Promise.all([
+        supabaseClient
+          .from('booking_settings')
+          .select('one_on_one_open, booking_start_time, booking_end_time, max_one_on_one_sessions')
+          .eq('id', 1)
+          .maybeSingle(),
+        supabaseClient
+          .from('one_on_one_bookings')
+          .select('*')
+          .order('created_at', { ascending: false })
+      ]);
 
-      currentOneOnOneOpen = settings ? Boolean(settings.one_on_one_open) : true;
-      updateOneOnOneToggleUI();
+      const startInput = document.getElementById('oooStartTime');
+      const endInput = document.getElementById('oooEndTime');
+      if (startInput && settings?.booking_start_time) startInput.value = settings.booking_start_time.slice(0, 5);
+      if (endInput && settings?.booking_end_time) endInput.value = settings.booking_end_time.slice(0, 5);
 
-      const { data: requests, error } = await supabaseClient
-        .from('one_on_one_bookings')
-        .select('*')
-        .order('created_at', { ascending: false });
+      const allRequests = requests || [];
+      const activeSessions = allRequests.filter(r => !['cancelled', 'failed', 'rejected'].includes(String(r.status || '').toLowerCase()));
+      currentOneOnOneCount = activeSessions.length;
+      const limit = Number(settings?.max_one_on_one_sessions || ONE_ON_ONE_LIMIT);
+
+      let isOpen = settings ? Boolean(settings.one_on_one_open) : true;
+
+      // Auto-close if active 1-on-1 sessions hit the limit (15)
+      if (currentOneOnOneCount >= limit && isOpen) {
+        isOpen = false;
+        await supabaseClient
+          .from('booking_settings')
+          .update({ one_on_one_open: false, updated_at: new Date().toISOString() })
+          .eq('id', 1);
+      }
+
+      currentOneOnOneOpen = isOpen;
+      updateOneOnOneToggleUI(limit);
 
       const tbody = document.getElementById('adminOneOnOneTableBody');
       if (!tbody) return;
-      if (error || !requests || requests.length === 0) {
+      if (error || allRequests.length === 0) {
         tbody.innerHTML = '<tr><td colspan="6">No 1-on-1 tutoring requests yet.</td></tr>';
         return;
       }
 
-      tbody.innerHTML = requests.map(r => `
+      tbody.innerHTML = allRequests.map(r => `
         <tr>
           <td><strong>${escapeHtml(r.student_email || r.student_name || 'Student')}</strong></td>
           <td><b>${escapeHtml(r.level)}</b><br><small>${escapeHtml(r.subject)}</small></td>
@@ -1019,9 +1064,15 @@
       `).join('');
     }
 
-    function updateOneOnOneToggleUI() {
+    function updateOneOnOneToggleUI(limit = ONE_ON_ONE_LIMIT) {
       const badge = document.getElementById('oooStatusBadge');
+      const countBadge = document.getElementById('oooCountBadge');
       const btn = document.getElementById('toggleOneOnOneBtn');
+
+      if (countBadge) {
+        countBadge.textContent = `${currentOneOnOneCount} / ${limit} sessions`;
+      }
+
       if (!badge || !btn) return;
       if (currentOneOnOneOpen) {
         badge.textContent = 'OPEN FOR STUDENTS';
@@ -1029,7 +1080,7 @@
         badge.style.color = '#166534';
         btn.textContent = 'Close 1-on-1 Bookings';
       } else {
-        badge.textContent = 'CLOSED';
+        badge.textContent = currentOneOnOneCount >= limit ? 'CLOSED (LIMIT REACHED)' : 'CLOSED';
         badge.style.background = '#fee2e2';
         badge.style.color = '#991b1b';
         btn.textContent = 'Open 1-on-1 Bookings';
@@ -1051,21 +1102,28 @@
       updateOneOnOneToggleUI();
     }
 
-    async function confirmOneOnOneRequest(requestId) {
+    async function saveOneOnOneScheduleWindow() {
       if (!(await ensureAdminAccess())) return;
-      const linkInput = document.getElementById(`link-${requestId}`);
-      const meetingLink = linkInput ? linkInput.value.trim() : '';
+      const startVal = document.getElementById('oooStartTime')?.value || '08:00';
+      const endVal = document.getElementById('oooEndTime')?.value || '22:00';
+
+      if (endVal <= startVal) {
+        return alert('End time must be later than start time.');
+      }
 
       const { error } = await supabaseClient
-        .from('one_on_one_bookings')
-        .update({ meeting_link: meetingLink || null, status: 'confirmed' })
-        .eq('id', requestId);
+        .from('booking_settings')
+        .update({
+          booking_start_time: startVal,
+          booking_end_time: endVal,
+          updated_at: new Date().toISOString()
+        })
+        .eq('id', 1);
 
       if (error) {
-        return alert('Error confirming 1-on-1 tutoring request: ' + error.message);
+        return alert('Error saving time window: ' + error.message);
       }
-      alert('1-on-1 tutoring session confirmed!');
-      loadOneOnOneSettingsAndRequests();
+      alert(`1-on-1 booking hours updated to ${startVal} – ${endVal}.`);
     }
 
     async function loadAdminSlots() {
