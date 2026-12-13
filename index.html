@@ -1077,23 +1077,68 @@
       if (display) display.textContent = total;
     }
 
-    async function loadAvailableSlots() {
-      if (!supabaseClient) return;
+    let oneOnOneSchedule = {
+  open: true,
+  startTime: '08:00',
+  endTime: '22:00',
+  maxSessions: 15
+};
 
-      // 1. Check if Admin currently has 1-on-1 bookings open or closed
-      const { data: settings } = await supabaseClient
-        .from('booking_settings')
-        .select('one_on_one_open')
-        .eq('id', 1)
-        .maybeSingle();
+async function loadAvailableSlots() {
+  if (!supabaseClient) return;
 
-      const isOpen = settings ? settings.one_on_one_open : true;
-      const formEl = document.getElementById('oneOnOneBookingForm');
-      const closedBanner = document.getElementById('oneOnOneClosedBanner');
-      if (formEl && closedBanner) {
-        formEl.style.display = isOpen ? 'grid' : 'none';
-        closedBanner.style.display = isOpen ? 'none' : 'block';
-      }
+  // 1. Check if Admin currently has 1-on-1 bookings open or closed,
+  //    load the allowed time window, and enforce the 15-session limit
+  const [{ data: settings }, { data: existingSessions }] = await Promise.all([
+    supabaseClient
+      .from('booking_settings')
+      .select('one_on_one_open, booking_start_time, booking_end_time, max_one_on_one_sessions')
+      .eq('id', 1)
+      .maybeSingle(),
+    supabaseClient
+      .from('one_on_one_bookings')
+      .select('id, status')
+  ]);
+
+  const activeCount = (existingSessions || []).filter(
+    s => !['cancelled', 'failed', 'rejected'].includes(String(s.status || '').toLowerCase())
+  ).length;
+
+  const maxSessions = Number(settings?.max_one_on_one_sessions || 15);
+  let isOpen = settings ? Boolean(settings.one_on_one_open) : true;
+
+  if (activeCount >= maxSessions) {
+    isOpen = false;
+  }
+
+  oneOnOneSchedule = {
+    open: isOpen,
+    startTime: (settings?.booking_start_time || '08:00').slice(0, 5),
+    endTime: (settings?.booking_end_time || '22:00').slice(0, 5),
+    maxSessions
+  };
+
+  const formEl = document.getElementById('oneOnOneBookingForm');
+  const closedBanner = document.getElementById('oneOnOneClosedBanner');
+  const timeInput = document.getElementById('oooTime');
+
+  if (timeInput) {
+    timeInput.min = oneOnOneSchedule.startTime;
+    timeInput.max = oneOnOneSchedule.endTime;
+  }
+
+  if (formEl && closedBanner) {
+    formEl.style.display = isOpen ? 'grid' : 'none';
+    closedBanner.style.display = isOpen ? 'none' : 'block';
+    if (!isOpen) {
+      closedBanner.textContent = activeCount >= maxSessions
+        ? '1-on-1 private tutoring bookings have reached the 15-session limit and are currently closed. Check back soon or join an open Group Tutoring Session below.'
+        : '1-on-1 private tutoring bookings are currently closed. Check back soon or join an open Group Tutoring Session below.';
+    }
+  }
+
+  // 2. Load Admin-created Group Session Slots
+
 
       // 2. Load Admin-created Group Session Slots
       const { data: slots, error } = await supabaseClient
@@ -1127,10 +1172,19 @@
         `;
       }).join('');
     }
+async function submitOneOnOneRequest(e) {
+  e.preventDefault();
 
-    async function submitOneOnOneRequest(e) {
-      e.preventDefault();
-      const { data: { session } } = await supabaseClient.auth.getSession();
+  const chosenTime = (document.getElementById('oooTime')?.value || '').slice(0, 5);
+  if (!oneOnOneSchedule.open) {
+    return alert('1-on-1 private tutoring bookings are currently closed.');
+  }
+  if (!chosenTime || chosenTime < oneOnOneSchedule.startTime || chosenTime > oneOnOneSchedule.endTime) {
+    return alert(`Please choose a time between ${oneOnOneSchedule.startTime} and ${oneOnOneSchedule.endTime}.`);
+  }
+
+  const { data: { session } } = await supabaseClient.auth.getSession();
+
       if (!session?.user) return alert('Please sign in to book a 1-on-1 session.');
 
       const level = document.getElementById('oooLevel').value;
