@@ -622,72 +622,97 @@
         </form>
       </div>
     </div>
+<!-- ==========================================================================
+     TAB 3: TUTORING SESSION BOOKINGS
+     ========================================================================== -->
+<div id="tab-bookings" class="tab-panel">
 
-    <!-- ==========================================================================
-         TAB 3: TUITION SESSION BOOKINGS
-         ========================================================================== -->
-
-   <div id="tab-bookings" class="tab-panel">
-
-  <!-- CARD 1: Slot Creation & Schedule Management -->
+  <!-- CARD 1: 1-on-1 Availability Toggle & Student 1-on-1 Requests -->
   <div class="card" style="margin-bottom: 2rem;">
-    <div class="card-title">
-      <i class="fa-solid fa-calendar-plus"></i> Create & Manage Session Slots
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:10px;">
+      <div class="card-title" style="margin-bottom:0;">
+        <i class="fa-solid fa-user-graduate"></i> 1-on-1 Private Tutoring ($8/hr O-Level &bull; $10/hr A-Level)
+      </div>
+      <div style="display:flex; align-items:center; gap:10px;">
+        <span id="oooStatusBadge" style="font-size:0.8rem; font-weight:700; padding:4px 10px; border-radius:999px; background:#dcfce7; color:#166534;">
+          OPEN FOR STUDENTS
+        </span>
+        <button type="button" id="toggleOneOnOneBtn" onclick="toggleOneOnOneAvailability()" class="btn btn-accent">
+          Close 1-on-1 Bookings
+        </button>
+      </div>
     </div>
     <p style="font-size: 0.85rem; color: var(--gray-600); margin-bottom: 1.25rem;">
-      Set up upcoming 1-on-1 or group tutoring availability and custom pricing.
+      Students submit their preferred date, time, level, and tutoring topic when 1-on-1 bookings are open. Paste their meeting link and confirm below.
     </p>
 
-    <!-- Slot Creation Form -->
+    <div class="table-container">
+      <table>
+        <thead>
+          <tr>
+            <th>Student</th>
+            <th>Level &amp; Subject</th>
+            <th>Date &amp; Time</th>
+            <th>Duration / Fee</th>
+            <th>Status</th>
+            <th>Meeting Link &amp; Action</th>
+          </tr>
+        </thead>
+        <tbody id="adminOneOnOneTableBody">
+          <!-- Dynamically populated from one_on_one_bookings -->
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- CARD 2: Group Tutoring Creation & Schedule Management -->
+  <div class="card" style="margin-bottom: 2rem;">
+    <div class="card-title">
+      <i class="fa-solid fa-calendar-plus"></i> Create &amp; Manage Group Tutoring Slots
+    </div>
+    <p style="font-size: 0.85rem; color: var(--gray-600); margin-bottom: 1.25rem;">
+      Schedule upcoming group tutoring workshops, set seat capacity &amp; price, or close completed slots.
+    </p>
+
     <form id="createSlotForm" style="display: grid; gap: 12px; max-width: 500px; margin-bottom: 25px;">
       <div>
-        <label style="display:block; font-weight:bold; font-size:0.85rem; margin-bottom:4px;">Session Title</label>
-        <input type="text" id="slotTitle" placeholder="e.g. A-Level Physics 1-on-1 Review" required style="width:100%; padding:8px; border:1px solid #ccc; border-radius:4px;" />
+        <label style="display:block; font-weight:bold; font-size:0.85rem; margin-bottom:4px;">Group Tutoring Session Title</label>
+        <input type="text" id="slotTitle" placeholder="e.g. A-Level Physics Crash Course" required style="width:100%; padding:8px; border:1px solid #ccc; border-radius:4px;" />
       </div>
 
       <div>
-        <label style="display:block; font-weight:bold; font-size:0.85rem; margin-bottom:4px;">Session Type</label>
-        <select id="slotType" style="width:100%; padding:8px; border:1px solid #ccc; border-radius:4px;">
-          <option value="private">Private 1-on-1 Session</option>
-          <option value="group">Group Review Session</option>
-        </select>
-      </div>
-
-      <div>
-        <label style="display:block; font-weight:bold; font-size:0.85rem; margin-bottom:4px;">Start Date & Time</label>
+        <label style="display:block; font-weight:bold; font-size:0.85rem; margin-bottom:4px;">Start Date &amp; Time</label>
         <input type="datetime-local" id="slotTime" required style="width:100%; padding:8px; border:1px solid #ccc; border-radius:4px;" />
       </div>
 
       <div style="display: flex; gap: 10px;">
         <div style="flex: 1;">
-          <label style="display:block; font-weight:bold; font-size:0.85rem; margin-bottom:4px;">Price ($)</label>
-          <input type="number" id="slotPrice" step="0.50" value="10.00" required style="width:100%; padding:8px; border:1px solid #ccc; border-radius:4px;" />
+          <label style="display:block; font-weight:bold; font-size:0.85rem; margin-bottom:4px;">Price per Student ($)</label>
+          <input type="number" id="slotPrice" step="0.50" value="5.00" required style="width:100%; padding:8px; border:1px solid #ccc; border-radius:4px;" />
         </div>
         <div style="flex: 1;">
-          <label style="display:block; font-weight:bold; font-size:0.85rem; margin-bottom:4px;">Max Capacity</label>
-          <input type="number" id="slotCapacity" value="1" required style="width:100%; padding:8px; border:1px solid #ccc; border-radius:4px;" />
+          <label style="display:block; font-weight:bold; font-size:0.85rem; margin-bottom:4px;">Max Seats</label>
+          <input type="number" id="slotCapacity" value="15" required style="width:100%; padding:8px; border:1px solid #ccc; border-radius:4px;" />
         </div>
       </div>
 
       <div>
-<label style="display:block; font-weight:bold; font-size:0.85rem; margin-bottom:4px;">Meeting Link (Google Meet / WhatsApp)</label>
+        <label style="display:block; font-weight:bold; font-size:0.85rem; margin-bottom:4px;">Meeting Link (Google Meet / WhatsApp)</label>
         <input type="url" id="slotLink" placeholder="https://meet.google.com/xyz" style="width:100%; padding:8px; border:1px solid #ccc; border-radius:4px;" />
       </div>
 
       <button type="submit" class="btn btn-accent" style="width:fit-content;">
-        Create Session Slot
+        Create Group Tutoring Slot
       </button>
     </form>
 
-    <!-- Table of Created Slots -->
-    <h4 style="margin-bottom:10px;">Active Weekly Slots</h4>
+    <h4 style="margin-bottom:10px;">Scheduled Group Tutoring Slots</h4>
     <div class="table-container">
       <table>
         <thead>
           <tr>
             <th>Title</th>
-            <th>Date & Time</th>
-            <th>Type</th>
+            <th>Date &amp; Time</th>
             <th>Price ($)</th>
             <th>Booked / Cap</th>
             <th>Status</th>
@@ -695,40 +720,41 @@
           </tr>
         </thead>
         <tbody id="adminSlotsTableBody">
-          <!-- Dynamically populated -->
+          <!-- Dynamically populated from booking_slots -->
         </tbody>
       </table>
     </div>
   </div>
-<!-- CARD 2: Live Paid Student Bookings Roster -->
-<div class="card">
-  <div class="card-title">
-    <i class="fa-solid fa-calendar-days"></i> Confirmed Student Bookings
-  </div>
-  <p style="font-size: 0.85rem; color: var(--gray-600); margin-bottom: 1.25rem;">
-    Live list of students who have booked and paid for tutoring sessions.
-  </p>
 
-  <div class="table-container">
-    <table>
-      <thead>
-        <tr>
-          <th>Student</th>
-          <th>Session Slot</th>
-          <th>Topic / Focus Request</th> <!-- Added column -->
-          <th>Requested Date & Time</th>
-          <th>Status</th>
-          <th>Action</th>
-        </tr>
-      </thead>
-      <tbody id="bookings-table-body">
-        <!-- Dynamically populated from Supabase -->
-      </tbody>
-    </table>
+  <!-- CARD 3: Live Paid Group Tutoring Roster -->
+  <div class="card">
+    <div class="card-title">
+      <i class="fa-solid fa-calendar-days"></i> Confirmed Group Tutoring Bookings
+    </div>
+    <p style="font-size: 0.85rem; color: var(--gray-600); margin-bottom: 1.25rem;">
+      Students who have paid for a seat in your scheduled group tutoring sessions.
+    </p>
+
+    <div class="table-container">
+      <table>
+        <thead>
+          <tr>
+            <th>Student</th>
+            <th>Tutoring Slot</th>
+            <th>Notes / Focus</th>
+            <th>Amount</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody id="bookings-table-body">
+          <!-- Dynamically populated from bookings -->
+        </tbody>
+      </table>
+    </div>
   </div>
 </div>
-</div>
 
+    
 
 
 
