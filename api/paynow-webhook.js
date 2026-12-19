@@ -1,0 +1,180 @@
+import { createClient } from '@supabase/supabase-js';
+import { Paynow } from 'paynow';
+
+const supabase = createClient(
+  process.env.SUPABASE_URL,
+  process.env.SUPABASE_SERVICE_ROLE_KEY
+);
+
+export default async function handler(req, res) {
+  if (req.method !== 'POST') {
+    res.setHeader('Allow', 'POST');
+    return res.status(405).send('Method Not Allowed');
+  }
+
+  try {
+    const paynow = new Paynow(
+      process.env.PAYNOW_INTEGRATION_ID,
+      process.env.PAYNOW_INTEGRATION_KEY
+    );
+
+    const rawBody = typeof req.body === 'string'
+      ? req.body
+      : new URLSearchParams(req.body || {}).toString();
+
+    const parsed = paynow.parse(rawBody) || {};
+    const reference = parsed.reference || req.body?.reference;
+    const paymentStatus = String(parsed.status || req.body?.status || '').toLowerCase();
+
+    if (!reference) {
+      return res.status(400).send('Missing reference in callback');
+    }
+
+    const isPaid = paymentStatus === 'paid' || Boolean(parsed.paid);
+
+    // 1. Check `subscriptions` first
+    const { data: subRecord } = await supabase
+      .from('subscriptions')
+      .select('*')
+      .eq('paynow_ref', reference)
+      .maybeSingle();
+
+    if (subRecord) {
+      if (isPaid) {
+        const { error: updateError } = await supabase
+          .from('subscriptions')
+          .update({
+            status: 'active',
+            activated_at: new Date().toISOString(),
+            raw_callback: req.body || parsed
+          })
+          .eq('id', subRecord.id);
+
+        if (updateError) {
+          console.error('Error activating subscription:', updateError);
+          return res.status(500).send('Error activating subscription.');
+        }
+
+        if (subRecord.student_id && subRecord.tier) {
+          await supabase
+            .from('profiles')
+            .update({ access_tier: subRecord.tier })
+            .eq('id', subRecord.student_id);
+        }
+
+        return res.status(200).send('Subscription Activated Successfully');
+      }
+
+      await supabase
+        .from('subscriptions')
+        .update({ raw_callback: req.body || parsed })
+        .eq('id', subRecord.id);
+
+      return res.status(200).send(`Callback logged with status: ${paymentStatus}`);
+    }
+
+    // 2. Otherwise check `bookings` (1-on-1 & Group session payments)
+    const { data: bookingRecord, error: bookingFindError } = await supabase
+      .from('bookings')
+      .select('*')
+      .eq('paynow_ref', reference)
+      .maybeSingle();
+
+    if (bookingFindError || !bookingRecord) {
+      console.error('No subscription or booking found for paynow_ref:', reference);
+      return res.status(404).send('Payment record not found.');
+    }
+
+    if (isPaid) {
+      const alreadyConfirmed = bookingRecord.status === 'confirmed';
+
+      if (bookingRecord.slot_id && !alreadyConfirmed) {
+        const { data: claimedSlots, error: claimError } = await supabase
+          .rpc('claim_booking_slot', { p_slot_id: bookingRecord.slot_id });
+
+        if (claimError) {
+          console.error('Error claiming booking slot:', claimError);
+          return res.status(500).send('Error claiming booking slot.');
+        }
+
+        if (!claimedSlots || claimedSlots.length === 0) {
+          await supabase
+            .from('bookings')
+            .update({ status: 'overflow_refund_needed' })
+            .eq('id', bookingRecord.id);
+
+          return res.status(200).send('Booking paid, but slot was full; flagged for refund/reassignment.');
+        }
+      }
+
+      if (bookingRecord.one_on_one_id && !alreadyConfirmed) {
+        const { data: targetSession, error: targetError } = await supabase
+          .from('one_on_one_bookings')
+          .select('id, session_date, session_time, status')
+          .eq('id', bookingRecord.one_on_one_id)
+          .maybeSingle();
+
+        if (targetError) {
+          console.error('Error fetching 1-on-1 booking:', targetError);
+          return res.status(500).send('Error checking 1-on-1 booking.');
+        }
+
+        if (targetSession) {
+          const { data: conflictingSessions, error: conflictError } = await supabase
+            .from('one_on_one_bookings')
+            .select('id')
+            .eq('session_date', targetSession.session_date)
+            .eq('session_time', targetSession.session_time)
+            .in('status', ['paid', 'confirmed'])
+            .neq('id', targetSession.id)
+            .limit(1);
+
+          if (conflictError) {
+            console.error('Error checking 1-on-1 slot conflicts:', conflictError);
+            return res.status(500).send('Error checking 1-on-1 slot availability.');
+          }
+
+          if (conflictingSessions && conflictingSessions.length > 0) {
+            await supabase
+              .from('one_on_one_bookings')
+              .update({ status: 'conflict_refund_needed' })
+              .eq('id', targetSession.id);
+
+            await supabase
+              .from('bookings')
+              .update({ status: 'overflow_refund_needed' })
+              .eq('id', bookingRecord.id);
+
+            return res.status(200).send('1-on-1 paid, but time slot was already taken; flagged for refund/reschedule.');
+          }
+        }
+      }
+
+      if (!alreadyConfirmed) {
+        const { error: bookingUpdateError } = await supabase
+          .from('bookings')
+          .update({ status: 'confirmed' })
+          .eq('id', bookingRecord.id);
+
+        if (bookingUpdateError) {
+          console.error('Error confirming booking:', bookingUpdateError);
+          return res.status(500).send('Error confirming booking.');
+        }
+      }
+
+      if (bookingRecord.one_on_one_id) {
+        await supabase
+          .from('one_on_one_bookings')
+          .update({ status: 'paid' })
+          .eq('id', bookingRecord.one_on_one_id);
+      }
+
+      return res.status(200).send('Booking Confirmed Successfully');
+    }
+
+    return res.status(200).send(`Booking callback logged with status: ${paymentStatus}`);
+  } catch (err) {
+    console.error('Paynow Webhook Error:', err);
+    return res.status(500).send(err.message);
+  }
+}
