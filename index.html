@@ -1733,7 +1733,21 @@
     async function initiateSlotPurchase(slotId, slotTitle, price) {
       const { data: { session } } = await supabaseClient.auth.getSession();
       if (!session?.user) return alert('Please sign in to book a session.');
-      document.getElementById('paymentModalTitle').textContent = 'Confirm Group Booking';
+     const { data: freshSlot, error: slotCheckError } = await supabaseClient
+  .from('booking_slots')
+  .select('id, max_capacity, booked_count')
+  .eq('id', slotId)
+  .single();
+
+if (slotCheckError || !freshSlot) {
+  return alert('Could not verify seat availability. Please refresh and try again.');
+}
+
+if ((freshSlot.booked_count || 0) >= freshSlot.max_capacity) {
+  await loadAvailableSlots();
+  return alert('Sorry, that group session just sold out. Please pick another slot.');
+}
+ document.getElementById('paymentModalTitle').textContent = 'Confirm Group Booking';
       document.getElementById('paymentItemDescription').innerHTML = `<b>${slotTitle}</b>`;
       document.getElementById('paymentModalAmount').textContent = Number(price).toFixed(2);
       document.getElementById('payUserId').value = session.user.id;
