@@ -1708,9 +1708,13 @@
         .select()
         .single();
 
-      if (error) {
+            if (error) {
+        if (error.code === '23505') {
+          return alert('That date and time was just taken. Please pick another slot.');
+        }
         return alert('Could not create 1-on-1 booking: ' + error.message);
       }
+
 
       const title = `1-on-1 ${level}: ${subject} (${durationHours}h on ${sessionDate} ${sessionTime})`;
       document.getElementById('paymentModalTitle').textContent = 'Confirm 1-on-1 Session';
